@@ -12,15 +12,27 @@ plt.close('all')
 #Set the date and the folder name
 #################################### 1.0 = 85.5A , 0.9 = 77.4A , 0.8 = 69.5A , 0.7 = 61.6A 
 # dataRootFolder = r"C:\Users\insommer\Lehigh University Dropbox\Ariel Sommer\Sommer Lab Shared\Data"
+# dataRootFolder = r'D:\Lehigh University Dropbox\Ariel Sommer\Sommer Lab Shared\Data'
 dataRootFolder = r'D:\Lehigh University Dropbox\Ariel Sommer\Sommer Lab Shared\Data'
 
 
-date = '10/21/2026'
+date = '11/7/2026'
 
-data_folder = [    
-    # 'Test'
-    # 'MF probe evap_full exp ramp over 2 s_vary final V and tau_thermo test_1'
-    'MF probe evap_full exp ramp over 2 s_final V 1.4_vary tau_1'
+data_folder = [
+    # 'ODT LF RF scan_initial bias vals_2 to 3 wait 500 ms_226.596 vary pulse time_1',
+    # 'ODT LF RF scan_initial bias vals_2 to 3 wait 500 ms_226.596 vary pulse time_2',
+    # 'ODT LF RF scan_initial bias vals_2 to 3 wait 500 ms_226.596 vary pulse time_3',
+    
+    # 'ODT LF RF scan_initial bias vals_2 to 3 wait 50 ms_226.596 vary pulse time',
+    # 'ODT LF RF scan_initial bias vals_2 to 3 wait 50 ms_226.596 vary pulse time_1',
+    # 'ODT LF RF scan_initial bias vals_2 to 3 wait 50 ms_226.596 vary pulse time_2',
+    
+    
+    # 'Rabi oscill_228.217 MHz vary pulse time',
+    # 'Rabi oscill_228.217 MHz vary pulse time_1'
+    # 'Test new antenna_clock 228.217 MHz_vary pulse time',
+    # 'Test new antenna_clock 228.217 MHz_vary pulse time_1'
+    'Test 5 loop antenna_initial biases_228.217 MHz vary pulse time_power 3 W'
 ]
 
 ####################################
@@ -47,15 +59,18 @@ showRawImgs = 0
 runParams = {
     'subtract_burntin': [0, 0],
     'skip_first_img': ['auto', 0],
-    'rotate_angle': [-1.5, 0], #rotates ccw
+    'rotate_angle': [-1.5, 40], #rotates ccw
     'ROI': [
         # rowStart, rowEnd, colStart, colEnd, for each camera
         # [500, 1000, 100, -100], 
         # [500, 1100, 30, -30],
         # [700, 900, 550, 1250], 
-        [700, 900, 750, 1100], 
+        [700, 900, 550, 1250], 
+        # [750, 850, 750, 1100],
+        # [700, 1000, 750, 1200],
         # [10, -10, 10, -10],
-        [10, -10, 10, -10],
+        # [10, -10, 10, -10],
+        [600, 1000, 500, 1250]
         # [420, 520, 700, 1000],        
         # [850, 975, 750, 1250]
     ], 
@@ -200,7 +215,7 @@ for cam in cameras:
     #                               )
 #######################
 #######################
-    intermediatePlot = 1
+    intermediatePlot = 0
     plotPWindow = 4
     plotRate = 1
     uniformscale = 0.5
@@ -250,8 +265,8 @@ for cam in cameras:
                             # 'YatomNumber'
                             # 'MOT_VCO'
                             # 'F0.5pump_voltage'
-                            # 'EvapExp_FinalV',
-                            # 'EvapTime_Exp',
+                            'EvapExp_FinalV',
+                            'EvapTime_Exp',
                             # 'EvapTau_Exp'
                             # 'L1_mount',
                             # 'L5_mount'
@@ -288,75 +303,102 @@ for cam in cameras:
 filterLists = [['TOF==0']]
 A = ImageAnalysisCode.DataFilter(results['zyla'], filterLists=filterLists)
 
-scanVar1 = 'ProbeEvapTime'
-scanVar2 = 'EvapTau_Exp'
+scanVar1 = 'RF_pulsetime_us'
+scanVar2 = 'RF_FRQ_MHz'
+
+
+dependentVar = 'Ywidth'
+ImageAnalysisCode.Plot_2Dscan_Errbars(A, scanVar1, scanVar2, dependentVar)
+plt.tight_layout()
+
+dependentVar = 'Density_cm3'
+ImageAnalysisCode.Plot_2Dscan_Errbars(A, scanVar1, scanVar2, dependentVar)
+plt.tight_layout()
 
 dependentVar = 'YatomNumber'
 ImageAnalysisCode.Plot_2Dscan_Errbars(A, scanVar1, scanVar2, dependentVar)
-
-dependentVar = 'Density cm3'
-ImageAnalysisCode.Plot_2Dscan_Errbars(A, scanVar1, scanVar2, dependentVar)
 plt.tight_layout()
+
+
+
+# B = ImageAnalysisCode.DataFilter(results['chameleon'], filterLists=filterLists)
+
+# dependentVar = 'Ywidth'
+# ImageAnalysisCode.Plot_2Dscan_Errbars(B, scanVar1, scanVar2, dependentVar)
+# plt.tight_layout()
+
+# dependentVar = 'Density_cm3'
+# ImageAnalysisCode.Plot_2Dscan_Errbars(B, scanVar1, scanVar2, dependentVar)
+# plt.tight_layout()
+
+# dependentVar = 'YatomNumber'
+# ImageAnalysisCode.Plot_2Dscan_Errbars(B, scanVar1, scanVar2, dependentVar)
+# plt.tight_layout()
 
 
 # %% THERMOMETRY
 
 # filterLists = [['LowServo1>0.6'], ['LowServo1==0.6','TOF<1.5'], ['LowServo1==0.5', 'TOF<0.9']]
-filterLists = [['Ywidth<1000'], ['Xwidth>15']]
-fltedData = ImageAnalysisCode.DataFilter(results['zyla'], filterLists=filterLists)
+# filterLists = []
+# fltedData = ImageAnalysisCode.DataFilter(results['zyla'], filterLists=filterLists)
 
-var1 = 'ProbeEvapTime'
-var2 = 'EvapTau_Exp'
+# var1 = 'ProbeEvapTime'
+# var2 = 'EvapExp_FinalV'
 
-fitYVar = 'Ywidth'
+# fitYVar = 'Ywidth'
 
-df1 = ImageAnalysisCode.multiVariableThermometry_v2(
-                                            # results['zyla'],
-                                            fltedData,
-                                            var1, 
-                                            var2, 
-                                            fitXVar='TOF',
-                                            fitYVar=fitYVar,
-                                            do_plot=1, add_Text=1)
+# df1 = ImageAnalysisCode.multiVariableThermometry_v2(
+#                                             # results['zyla'],
+#                                             fltedData,
+#                                             var1, 
+#                                             var2, 
+#                                             fitXVar='TOF',
+#                                             fitYVar=fitYVar,
+#                                             do_plot=1, add_Text=1)
 
-df1 = df1.reset_index()
-
-
-# Temperature plot
-plt.figure(figsize=(5,4))
-for val2, group in df1.groupby(var2):
-    plt.errorbar(group[var1], group['T (K)']*1e6, yerr=group['T error (K)']*1e6,
-                 marker='o', label=f'{var2}={val2:.2f}', capsize=3)
-plt.xlabel(var1)
-plt.ylabel('T ($\mu$K)')
-plt.legend()
-plt.tight_layout()
-plt.grid(True, alpha=0.3)
+# df1 = df1.reset_index()
 
 
+# # Temperature plot
+# plt.figure(figsize=(5,4))
+# for val2, group in df1.groupby(var2):
+#     plt.errorbar(group[var1], group['T (K)']*1e6, yerr=group['T error (K)']*1e6,
+#                  marker='o', label=f'{var2}={val2:.2f}', capsize=3)
+# plt.xlabel(var1)
+# plt.ylabel('T ($\mu$K)')
+# plt.legend()
+# plt.tight_layout()
+# plt.grid(True, alpha=0.3)
 
-# PSD plot
-fig, ax = plt.subplots(1,2,figsize=(8,4))
-for val2, group in df1.groupby(var2):
-    ax[0].errorbar(group[var1], group['PSD'], yerr=group['PSD error'],
-                 marker='o', label=f'{var2}={val2:.2f}', capsize=3)
+
+
+# # PSD plot
+# fig, ax = plt.subplots(1,2,figsize=(8,4))
+# for val2, group in df1.groupby(var2):
+#     ax[0].errorbar(group[var1], group['PSD'], yerr=group['PSD error'],
+#                  marker='o', label=f'{var2}={val2:.2f}', capsize=3)
     
-    ax[1].errorbar(group['AtomNum'], group['PSD'], yerr=group['PSD error'],
-                 marker='o', label=f'{var2}={val2:.2f}', capsize=3)
-ax[0].set_xlabel(var1)
-ax[0].set_ylabel('PSD')
-ax[0].ticklabel_format(axis='y', style='sci', scilimits=(0,0))
-ax[0].legend()
-ax[0].grid(True, alpha=0.3)
+#     ax[1].errorbar(group['AtomNum'], group['PSD'], yerr=group['PSD error'],
+#                  marker='o', label=f'{var2}={val2:.2f}', capsize=3)
+    
+#     lnPSD = np.log(group['PSD'])
+#     lnN = np.log(group['AtomNum'])
+    
+    
+# ax[0].set_xlabel(var1)
+# ax[0].set_ylabel('PSD')
+# ax[0].ticklabel_format(axis='y', style='sci', scilimits=(0,0))
+# ax[0].legend()
+# ax[0].grid(True, alpha=0.3)
 
-ax[1].set_xlabel('AtomNum')
-ax[1].set_ylabel('PSD')
-ax[1].ticklabel_format(axis='y', style='sci', scilimits=(0,0))
-ax[1].grid(True, alpha=0.3)
-ax[1].set_xscale('log')
-ax[1].set_yscale('log')
+# ax[1].set_xlabel('AtomNum')
+# ax[1].set_ylabel('PSD')
+# ax[1].ticklabel_format(axis='y', style='sci', scilimits=(0,0))
+# ax[1].grid(True, alpha=0.3)
+# ax[1].set_xscale('log')
+# ax[1].set_yscale('log')
 
-plt.tight_layout()
+# plt.tight_layout()
 
 
 
@@ -395,6 +437,14 @@ plt.tight_layout()
 # plt.ylabel('$\\tau$ (s)')
 # plt.tight_layout()
 
-#%% Save results dataframe?
 
-# ImageAnalysisCode.saveResultsDF(results['zyla'], dayfolder)
+#%%
+
+_, _ = ImageAnalysisCode.FitRabiOscillation(results['zyla'])
+
+
+#%% Save results dataframe?
+# cam_save = 'chameleon'
+# cam_save = 'zyla'
+
+# ImageAnalysisCode.saveResultsDF(results[cam_save], dayfolder, camera=cam_save)

@@ -3807,13 +3807,18 @@ def FilterDataframe(df, col1, threshold, col2=None):
 #         subDF.to_pickle(pkl_path)
 
 
-def saveResultsDF(df, dayfolder, save_pickle=False, save_csv=True):
+def saveResultsDF(df, dayfolder, save_pickle=False, save_csv=True, camera='zyla'):
     """
     Saves each folder's subset of a DataFrame into its folder,
     asks user before saving or overwriting.
     """
     
-    parentPath = os.path.join(dayfolder, 'Andor')
+    if camera == 'zyla':
+        cam_folder = 'Andor'
+    elif camera == 'chameleon':
+        cam_folder = 'FLIR'
+    
+    parentPath = os.path.join(dayfolder, cam_folder)
 
     for folder_name, subDF in df.groupby('Folder'):
 
@@ -3830,7 +3835,8 @@ def saveResultsDF(df, dayfolder, save_pickle=False, save_csv=True):
 
         # PICKLE
         if save_pickle:
-            pkl_path = os.path.join(parentPath, folder_name, "results.pkl")
+            filename = f'results_{cam_folder}.pkl'
+            pkl_path = os.path.join(parentPath, folder_name, filename)
 
             # Check if file exists
             if os.path.exists(pkl_path):
@@ -3846,7 +3852,8 @@ def saveResultsDF(df, dayfolder, save_pickle=False, save_csv=True):
 
         # CSV
         if save_csv:
-            csv_path = os.path.join(parentPath, folder_name, "results.csv")
+            filename = f'results_{cam_folder}.csv'
+            csv_path = os.path.join(parentPath, folder_name, filename)
 
             if os.path.exists(csv_path):
                 overwrite = input(f"{csv_path} already exists. Overwrite? (y/n): ").strip().lower()
@@ -3916,7 +3923,7 @@ def AtomDensity_AddToDF(df, cloudType='ODT'):
     n = AtomDensity3D_Ellipsoid(AtomNum, width1, width2, widthUnit='m')
     
     df_new = pd.concat([df, n], axis=1)
-    df_new = df_new.rename(columns={0:'Density cm3'})
+    df_new = df_new.rename(columns={0:'Density_cm3'})
     
     return df_new
 
@@ -3942,7 +3949,7 @@ def FermiEnergy_fromDensity(n_cm3, energy_unit='uK'):
 def FermiEnergy_AddToDF(df, unit='uK'):
     
     # assume dataframe includes density in cm-3
-    n_cm3 = df['Density cm3']
+    n_cm3 = df['Density_cm3']
     eF = FermiEnergy_fromDensity(n_cm3, energy_unit=unit)
     eF = eF.rename(f'Fermi Energy {unit}')
     
@@ -4212,3 +4219,75 @@ def ID_misaligned_beams(centers):
         pass2.append(pair[1 - b1_idx])
 
     return np.array(pass1), np.array(pass2)
+
+
+def damped_cosine(t, A, f, tau, phi, C):
+    return C - A * np.exp(-t / tau) * np.cos(2 * np.pi * f * t + phi)
+
+
+def FitRabiOscillation(df, timeVar='RF_pulsetime_us', depVar='YatomNumber', timeUnit='us', doPlot=1):
+    
+    stats = df.groupby(timeVar)[depVar].agg(
+        mean='mean',
+        std='std',
+        ).reset_index()
+    
+    
+    if timeUnit == 'us':
+        scaleFactor = 1e-6
+    elif timeUnit == 'ms':
+        scaleFactor = 1e-3
+    elif timeUnit == 's':
+        scaleFactor = 1
+    
+    t = stats[timeVar].values * scaleFactor
+    y = stats['mean'].values
+    yerr = stats['std'].values
+    
+    # FFT for initial frequency estimate
+    dt = t[1] - t[0]
+    fft_freqs = np.fft.rfftfreq(len(t), d=dt)
+    fft_spectrum = np.abs(np.fft.rfft(y - np.mean(y)))
+    f_initial = fft_freqs[np.argmax(fft_spectrum)]  # Initial guess in MHz (cycles / us)
+    
+    p0 = [
+        (np.max(y) - np.min(y)) / 2,  # Amplitude A
+        f_initial,                    # Frequency f
+        1500,                       # Damping time tau (us)
+        0,                          # Phase phi (rad)
+        np.mean(y)                    # Offset C
+    ]
+    
+    popt, pcov = curve_fit(damped_cosine, t, y, sigma=yerr, absolute_sigma=True, p0=p0)
+    perr = np.sqrt(np.diag(pcov))
+    
+    
+    
+    A, f, tau, phi, C = popt
+    A_err, f_err, tau_err, phi_err, C_err = perr
+    
+    f_rabi_kHz = f / 1000             # Cyclic Rabi frequency (kHz)
+    # f_rabi_kHz_err = f_err * 1000
+    # omega_rabi_krad = 2 * np.pi * f * 1000  # Angular Rabi frequency (krad/s)
+    # omega_rabi_krad_err = 2 * np.pi * f_err * 1000
+    # print(f"Cyclic Rabi Frequency  (f_Rabi) : {f_rabi_kHz:.4f} +/- {f_rabi_kHz_err:.4f} kHz")
+    # print(f"Angular Rabi Frequency (Omega)  : {omega_rabi_krad:.4f} +/- {omega_rabi_krad_err:.4f} krad/s")
+    # print(f"Damping Time Constant  (tau)    : {tau:.2f} +/- {tau_err:.2f} us")
+    # print(f"Baseline Atom Count    (C)      : {C:.2f} +/- {C_err:.2f}")
+
+    if doPlot:
+        
+        t_fit = np.linspace(min(t), max(t), 1000)
+        y_fit = damped_cosine(t_fit, *popt)
+        
+        plt.figure(figsize=(5, 4))
+        plt.errorbar(t / scaleFactor, y, yerr=yerr, fmt='-o', markersize=4, capsize=3, color='black')
+        plt.plot(t_fit / scaleFactor, y_fit, label=f'$F_{{Rabi}} = {f_rabi_kHz:.3f}$ kHz', color='red', linewidth=2)
+        plt.xlabel(timeVar)
+        plt.ylabel(depVar)
+        plt.grid(True, alpha=0.3)
+        plt.legend()
+        plt.tight_layout()
+        
+    return popt, pcov
+
