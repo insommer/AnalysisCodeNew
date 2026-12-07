@@ -3154,7 +3154,9 @@ def temperature_fit(params, widths_array, tof_array, label="", do_plot=False, ax
         plot_df = pd.DataFrame({'tof': tof_array, 'width': widths_array})
         stats = plot_df.groupby('tof')['width'].agg(['mean', 'std']).reset_index()
        
-        ax.errorbar(stats['tof']*1e3, stats['mean']*1e6, yerr=stats['std']*1e6,
+        yerr = None if stats['std'].isna().all() else stats['std']*1e6 
+       
+        ax.errorbar(stats['tof']*1e3, stats['mean']*1e6, yerr=yerr,
                     fmt='o', capsize=3, color='black', ecolor='gray', markersize=4)
         ax.plot(times_fit*1e3, widths_fit*1e6, color='red', lw=1.2)
        
@@ -3776,7 +3778,9 @@ def Plot_2Dscan_Errbars(df, scanVar1, scanVar2, dependentVar, depVarScale=1):
     stats = df.groupby([scanVar1, scanVar2])[dependentVar].agg(['mean','std']).reset_index()
    
     for val2, group in stats.groupby(scanVar2):
-        ax.errorbar(group[scanVar1], group['mean']*depVarScale, yerr=group['std'],
+        yerr = None if group['std'].isna().all() else group['std']*depVarScale
+        
+        ax.errorbar(group[scanVar1], group['mean']*depVarScale, yerr=yerr,
                     marker='o', label=f'{scanVar2}={val2:.2f}', capsize=3)
    
     ax.set_xlabel(scanVar1)
@@ -3954,6 +3958,16 @@ def FermiEnergy_AddToDF(df, unit='uK'):
     eF = eF.rename(f'Fermi Energy {unit}')
     
     df_new = pd.concat([df, eF], axis=1)
+    
+    return df_new
+
+
+def AspectRatio_AddToDF(df):
+    
+    aspectRatio = df['Ywidth'] / df['Xwidth']
+    aspectRatio = aspectRatio.rename('Aspect Ratio')
+    
+    df_new = pd.concat([df, aspectRatio], axis=1)
     
     return df_new
 
