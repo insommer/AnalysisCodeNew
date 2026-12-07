@@ -4305,3 +4305,44 @@ def FitRabiOscillation(df, timeVar='RF_pulsetime_us', depVar='YatomNumber', time
         
     return popt, pcov
 
+
+
+def AverageODByCondition(OD_array, results_df, varlog_df, group_vars):
+    """
+    Groups 2D OD images by one or more experiment variables, averages each group,
+    and builds a matching DataFrame for AnalyseFittingResults.
+    """
+    if isinstance(group_vars, str):
+        group_vars = [group_vars]
+
+    by = group_vars[0] if len(group_vars) == 1 else group_vars
+
+    OD_avg_dict = {}
+    meta_rows = []
+    avg_index = []
+
+    # Exclude per-shot counters that are overwritten by AnalyseFittingResults
+    var_cols = [c for c in varlog_df.columns if c not in ['IterationNum', 'IterationCount']]
+
+    for condition, group in results_df.groupby(by, sort=True):
+        key = condition[0] if (len(group_vars) == 1 and isinstance(condition, tuple)) else condition
+
+        run_indices = group['IterationNum'].to_numpy(dtype=int)
+        od_subset = OD_array[run_indices]
+        od_subset = np.where(np.isfinite(od_subset), od_subset, np.nan)
+        OD_avg_dict[key] = np.nanmean(od_subset, axis=0)
+
+        # Preserve representative varLog values 
+        row = {}
+        for col in var_cols:
+            if pd.api.types.is_numeric_dtype(group[col]):
+                row[col] = group[col].mean()
+            else:
+                row[col] = group[col].iloc[0]
+        row['n_averaged'] = len(run_indices)
+
+        meta_rows.append(row)
+        avg_index.append(group.index[0])
+
+    avg_varLog = pd.DataFrame(meta_rows, index=pd.Index(avg_index, name=varlog_df.index.name))
+    return OD_avg_dict, avg_varLog
