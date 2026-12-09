@@ -30,6 +30,8 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 import pickle
 import warnings
 from scipy.signal import find_peaks, savgol_filter
+import mpmath
+
 
 from ImageAnalysis.ExperimentParameters import ExperimentParams
 
@@ -4346,3 +4348,136 @@ def AverageODByCondition(OD_array, results_df, varlog_df, group_vars):
 
     avg_varLog = pd.DataFrame(meta_rows, index=pd.Index(avg_index, name=varlog_df.index.name))
     return OD_avg_dict, avg_varLog
+
+
+
+
+def Li_52(z):
+    """
+    Evaluates Li_{5/2}(z) for a numpy array z
+    """
+    
+    z = np.asarray(z, dtype=np.float64)
+    
+    # mpmath returns float or complex with small imaginary part for z < 0
+    res = np.empty_like(z)
+    for idx, val in np.ndenumerate(z):
+        res[idx] = np.real(mpmath.fp.polylog(2.5, val))
+    
+    return res
+
+
+def fermi_1d_density(x, A, zeta, sigma, x0, C):
+    """
+    1D Fermi gas density profile model.
+      A     : amplitude
+      zeta  : fugacity
+      sigma : thermal width scale
+      x0    : center position
+      C     : baseline offset
+    """
+    
+    arg = -zeta * np.exp( -( (x - x0)**2 / sigma** 2 ) )
+    
+    return -A * Li_52(arg) + C
+
+
+
+def Polylog_DensityFit(CD_1D, dx=1, doPlot=1):
+    """
+    Fits 1D Fermi distribution to 1D atom density,
+    account for runtime errors
+    """
+    
+    x_data = np.arange(0, len(CD_1D)) * dx
+    
+    # initial gueeses
+    x0_guess = x_data[np.argmax(CD_1D)]
+    C_guess = np.min(CD_1D)
+    peak_height = np.max(CD_1D) - C_guess
+    sigma_guess = (np.max(x_data) - np.min(x_data)) / 4 # estimate sigma as FWHM
+    zeta_guess = 1  # classical / weakly degenerate initial guess
+    A_guess = peak_height / (-Li_52(-zeta_guess))
+    
+    p0 = [A_guess, zeta_guess, sigma_guess, x0_guess, C_guess]
+    bounds = ([0, 1e-4, 1e-7, -np.inf, -np.inf], [np.inf, np.inf, np.inf, np.inf, np.inf])
+
+    try:
+        popt, pcov = curve_fit(fermi_1d_density, x_data, CD_1D, p0=p0, bounds=bounds)
+    
+        
+
+        if doPlot:
+            plt.figure(figsize=(5,4))
+            
+            plt.plot(x_data, CD_1D, '.')
+            
+            xFit = np.linspace(min(x_data), max(x_data), 2000)
+            nFit = fermi_1d_density(xFit, *popt)
+            
+            plt.plot(xFit, nFit)
+    
+        return popt, pcov
+    
+    except Exception as e:
+        
+        # Triggered when curve_fit reaches maxfev without converging
+        print("Warning: Fit failed to converge. Skipping profile...")
+        
+        popt = np.full(len(p0), np.nan)
+        pcov = np.full((len(p0), len(p0)), np.nan)
+        return popt, pcov
+
+
+def ExtractParams_PolylogFit(popt_polylog, pcov_polylog, freq):
+    
+    # perr = np.sqrt(np.diag(pcov_polylog))
+    
+    omega_x, omega_y, omega_z = freq
+    
+    A_fit, zeta_fit, sigma_fit, x0_fit, C_fit = popt_polylog
+
+    # Extract Physical Parameters
+    kB = 1.381e-23
+    m = 9.9883414e-27
+
+    
+    T = m * omega_x**2 * sigma_fit**2 / (2 * kB)
+    beta = 1 / (kB * T)
+    mu = kB * T * np.log(zeta_fit)
+    
+    return T, beta, mu
+
+
+
+def FitColumnDensity_Polylog(ColumnDensity_list, TrapFreq, dx=1, type='y'):
+    
+    T_list = []
+    mu_list = []
+    
+    for j in range(len(ColumnDensity_list)):
+        
+        CD = ColumnDensity_list[j]
+        
+        CD1D_x = np.nansum(CD, axis=0) * dx / 1e6**2
+        CD1D_y = np.nansum(CD, axis=1) * dx / 1e6**2
+        
+        # xx = np.arange(len(CD1D_x)) * dx
+        # yy = np.arange(len(CD1D_y)) * dx
+              
+        poptY, pcovY = Polylog_DensityFit(CD1D_y, dx=dx, doPlot=1)
+            
+        if type=='both':
+            poptX, pcovX = Polylog_DensityFit(CD1D_x, dx=dx, doPlot=0)
+        
+        else:
+            poptX = None
+            pcovX = None
+            
+        
+        T, beta, mu = ExtractParams_PolylogFit(poptY, pcovY, TrapFreq)
+        
+        T_list.append(T)
+        mu_list.append(mu)
+        
+    return T_list
